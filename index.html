@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bib Detective</title>
+<meta name="description" content="Drop in race-day photos. Bib Detective reads each photo's saved date and location, groups them into race days, and searches the web for the name of each race.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* A race bib pinned to a wall: every race day found becomes one bib, under a red running-track band. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16181b);--ink:light-dark(#15171a,#ececea);--muted:light-dark(#585c63,#a7aab0);--line:light-dark(#d9d5ce,#3a3d42);--track:light-dark(#c2412d,#a83a29);--trackd:light-dark(#a53523,#8f2f21);--panel:light-dark(#f6f4f0,#1f2226);--paper:#fbfaf7;--bibink:#15171a;--guess:#ffe14d}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.band{padding-block:clamp(24px,4vw,44px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--track);color:#fff;padding-bottom:0!important;overflow:hidden}
+.hd{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:end;gap:24px}
+.hd>div{padding-bottom:clamp(24px,4vw,44px)}
+h1{font:800 clamp(42px,6vw,58px)/1.02 "Barlow Condensed",sans-serif;letter-spacing:-.01em;margin:0 0 10px}
+.hd p{margin:0;font-size:17px;max-width:46ch}
+.lanes{display:block;width:100%;height:210px}
+.tools{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:stretch}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:180px;border:2px dashed var(--line);border-radius:14px;padding:20px;text-align:center;cursor:pointer;background:var(--panel)}
+.drop.over{border-color:var(--track);background:color-mix(in srgb,var(--track) 9%,var(--panel))}
+.drop b{font:800 28px/1.1 "Barlow Condensed",sans-serif}
+.drop span{color:var(--muted);font-size:15px}
+.drop svg{width:44px;height:44px;margin-bottom:4px;color:var(--track)}
+.sr{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.ctl{display:flex;flex-direction:column;gap:12px;justify-content:center}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+button{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.go{flex:1;background:var(--track);border-color:var(--track);color:#fff;font:800 23px "Barlow Condensed",sans-serif;min-height:52px}
+button.go:hover{background:var(--trackd)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible,.drop:focus-within{outline:3px solid var(--guess);outline-offset:2px}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:15px;cursor:pointer}
+.check input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--track);flex:none}
+.status{font-size:15px;color:var(--muted);min-height:1.5em;margin:0}
+.keybox{border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--panel)}
+.keybox summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.keybox[open]{padding-bottom:14px}
+.keyrow{display:flex;gap:8px;flex-wrap:wrap}
+.keyrow input{flex:1 1 200px;font:16px ui-monospace,monospace;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.keybox p{font-size:14px;color:var(--muted);margin:8px 0 0}
+.note{margin:22px 0 0;padding:12px 16px;border-radius:10px;background:var(--panel);font-size:15px}
+.note b{font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:22px;margin-top:24px}
+.bib{position:relative;background:var(--paper);color:var(--bibink);border-radius:6px;border:1px solid #d6d1c8;box-shadow:0 10px 20px -14px #0000005c;display:flex;flex-direction:column;overflow:hidden}
+.pin{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 2px #00000030,0 0 0 3px #ffffff40}
+.pin.a{top:9px;left:9px}.pin.b{top:9px;right:9px}.pin.c{bottom:9px;left:9px}.pin.d{bottom:9px;right:9px}
+.top{display:flex;justify-content:space-between;gap:10px;background:var(--track);color:#fff;padding:7px 28px;font-weight:600;font-size:15px}
+.top span{white-space:nowrap}
+.bib.busy .top{background-image:repeating-linear-gradient(-45deg,#ffffff33 0 10px,transparent 10px 20px);background-size:28px 28px;animation:mv .9s linear infinite}
+@keyframes mv{to{background-position:28px 0}}
+@media(prefers-reduced-motion:reduce){.bib.busy .top{animation:none}}
+textarea.name{display:block;width:100%;border:0;background:transparent;resize:none;overflow:hidden;color:var(--bibink);font:800 31px/1.04 "Barlow Condensed",sans-serif;padding:14px 18px 4px;margin:0}
+textarea.name::placeholder{color:#a19c93}
+textarea.name:focus-visible{outline-offset:-3px}
+.pl{padding:0 18px;font-weight:600}
+.tmr{padding:0 18px;color:#585c63;font-size:14px}
+.why{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:baseline;padding:8px 18px 4px;font-size:14px;color:#3b3e44}
+.chip{display:inline-block;font:600 13px Barlow,sans-serif;padding:1px 9px;border-radius:99px;white-space:nowrap;border:1px solid transparent}
+.c-high{background:#15171a;color:#fff}.c-medium{border-color:#15171a}.c-low{background:var(--guess)}.c-none{background:#e6e2da}.c-edit{background:#dfe9f7}.c-fail{background:#f6d6cf}.c-dist{background:#ece8e1}
+.src{padding:2px 18px 0;font-size:14px;color:#3b3e44;overflow-wrap:anywhere}
+.hint{display:grid;gap:4px;padding:8px 18px 0;font-size:14px;font-weight:600}
+.hint input{font:16px Barlow,sans-serif;padding:8px 10px;border:1px solid #c9c4ba;border-radius:8px;background:#fff;color:var(--bibink);width:100%}
+.again{align-self:flex-start;margin:8px 18px 0;min-height:40px;padding:0 12px;font-size:14px;background:transparent;color:var(--bibink);border-color:#c9c4ba}
+.space{flex:1;min-height:12px}
+.thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:12px 26px 24px;border-top:2px dashed #d6d1c8}
+.th{position:relative;aspect-ratio:1;border-radius:4px;overflow:hidden;background:repeating-linear-gradient(135deg,#ebe7e0 0 6px,#f4f1ec 6px 12px)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th b{position:absolute;inset:0;display:grid;place-items:center;background:#15171acc;color:#fff;font:800 20px "Barlow Condensed",sans-serif}
+.out{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+details.copy{margin-top:14px}
+details.copy textarea{width:100%;min-height:160px;font:14px/1.5 ui-monospace,monospace;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
+.fine{margin:28px 0 0;color:var(--muted);font-size:14px;max-width:72ch}
+@media(max-width:720px){.hd{grid-template-columns:minmax(0,1fr);gap:0}.hd>div{padding-bottom:16px}.lanes{height:96px;margin-left:calc(-1*max(5vw,16px));width:calc(100% + 2*max(5vw,16px))}.tools{grid-template-columns:minmax(0,1fr)}.drop{min-height:140px}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap hd">
+    <div>
+      <h1>Bib Detective</h1>
+      <p>Drop in race-day photos. It reads each photo's saved date and location, groups them into race days, and searches the web for the name of each race.</p>
+    </div>
+    <svg class="lanes" viewBox="0 0 520 210" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+      <g fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="3" id="arcs"></g>
+      <g fill="#fff" fill-opacity=".9" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="26" text-anchor="middle" id="nums"></g>
+    </svg>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap">
+    <div class="tools">
+      <label class="drop" id="drop">
+        <input class="sr" id="pick" type="file" accept="image/*,.heic,.heif" multiple>
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="12" width="38" height="28" rx="4"/><path d="M17 12l3-5h8l3 5"/><circle cx="24" cy="26" r="8"/></svg>
+        <b>Drop race photos here</b>
+        <span>or tap to choose. Any number at once, JPEG or HEIC.</span>
+      </label>
+      <div class="ctl">
+        <details class="keybox" id="keybox">
+          <summary id="keysum">Add your Claude API key</summary>
+          <div class="keyrow">
+            <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" aria-label="Claude API key">
+            <button id="savekey">Save</button>
+            <button id="forgetkey">Forget</button>
+          </div>
+          <p>Create one at <a href="https://platform.claude.com" target="_blank" rel="noopener">platform.claude.com</a> under API keys. It's kept only in this browser and sent only to Anthropic.</p>
+        </details>
+        <div class="row">
+          <button class="go" id="go" disabled>Find race names</button>
+          <button id="stop" hidden>Stop</button>
+        </div>
+        <label class="check"><input type="checkbox" id="usephotos"> <span>Also show Claude two photos from each race day, in case a banner or finish arch names the race</span></label>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <p class="note" id="exnote"><b>These three bibs are examples.</b> Drop your photos above and your race days replace them.</p>
+    <p class="note" id="skipped" hidden></p>
+
+    <div class="grid" id="grid"></div>
+
+    <div class="out" id="out" hidden>
+      <button id="copylist">Copy list</button>
+      <button id="csv">Download CSV</button>
+      <button id="clear">Start over</button>
+    </div>
+    <p class="status" id="copymsg" role="status" aria-live="polite" style="margin-top:12px"></p>
+    <details class="copy" id="fallback" hidden><summary>Text to copy</summary><textarea readonly aria-label="Text to copy"></textarea></details>
+
+    <p class="fine">Photos stay on this device. Each race day's date and GPS point go to OpenStreetMap to name the spot and to Claude, which runs up to five web searches per race day. Searches cost $10 per 1,000 plus the text Claude reads, billed to your API account. Names marked “Best guess” or “Likely” can be wrong, so check those, and their source links, before they go in print. Click any race name to edit it. Place names © OpenStreetMap contributors.</p>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
